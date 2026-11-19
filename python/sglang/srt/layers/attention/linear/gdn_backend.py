@@ -755,6 +755,12 @@ _DFS_VERIFY_STASH: dict = {}  # layer_id -> (ssm_states, cache_indices); tensors
 _WY: dict = {"layers": {}, "am": None, "aim": None, "bs": 0}  # closed-form tree verify state
 
 
+def dflash_tree_wy_set_depth(depth: int) -> None:
+    """Must run before CUDA-graph capture: the WY kernel's Neumann depth is a compile-time constant,
+    so a graph captured with the default (8) keeps it for the whole server lifetime."""
+    _WY["depth"] = int(depth)
+
+
 def dflash_tree_wy_prepare(ancestor_mask: torch.Tensor, depth: Optional[int] = None) -> None:
     """Before the verify forward: inclusive ancestor mask [bs,N,N] (bool) -> graph-static int8
     strict/inclusive masks read by every GDN layer's WY kernel."""

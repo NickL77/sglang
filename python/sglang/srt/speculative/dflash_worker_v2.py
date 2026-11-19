@@ -566,6 +566,10 @@ class DFlashWorkerV2(BaseSpecWorker):
                 )
             self.draft_model.set_block_size(self.block_size)
             self.speculative_num_draft_tokens = int(self.tree_num_nodes)
+            if os.environ.get("SGLANG_DFLASH_TREE_WY_VERIFY") == "1":
+                from sglang.srt.layers.attention.linear.gdn_backend import dflash_tree_wy_set_depth
+
+                dflash_tree_wy_set_depth(int(self.block_size))  # before graph capture (constexpr)
             self.tree_force_spine = (
                 os.environ.get("SGLANG_DFLASH_TREE_FORCE_SPINE", "0") == "1"
             )
