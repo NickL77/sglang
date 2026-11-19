@@ -2656,7 +2656,7 @@ class DFlashWorkerV2(BaseSpecWorker):
         if os.environ.get("SGLANG_DFLASH_TREE_WY_VERIFY") == "1":
             from sglang.srt.layers.attention.linear.gdn_backend import dflash_tree_wy_prepare
 
-            dflash_tree_wy_prepare(tree.ancestor_mask)
+            dflash_tree_wy_prepare(tree.ancestor_mask, depth=int(self.block_size))
         target_out = self.target_worker.forward_batch_generation(
             batch=None,
             forward_batch=verify_forward_batch,

@@ -553,7 +553,7 @@ class GDNKernelDispatcher:
         q2, k2, v2 = q.view(rows, *q.shape[-2:]), k.view(rows, *k.shape[-2:]), v.view(rows, *v.shape[-2:])
         o, U, CG = gdn_tree_wy_verify(
             q2, k2, v2, g.view(rows, -1), beta.view(rows, -1), q.shape[-1] ** -0.5,
-            ssm_states, cache_indices[:bs], _WY["am"][:bs], _WY["aim"][:bs], 8,
+            ssm_states, cache_indices[:bs], _WY["am"][:bs], _WY["aim"][:bs], _WY.get("depth", 8),
         )
         st = _WY["layers"].setdefault(dfs_layer_id, {})
         st["ssm_states"] = ssm_states
@@ -752,7 +752,7 @@ _DFS_VERIFY_STASH: dict = {}  # layer_id -> (ssm_states, cache_indices); tensors
 _WY: dict = {"layers": {}, "am": None, "aim": None, "bs": 0}  # closed-form tree verify state
 
 
-def dflash_tree_wy_prepare(ancestor_mask: torch.Tensor) -> None:
+def dflash_tree_wy_prepare(ancestor_mask: torch.Tensor, depth: Optional[int] = None) -> None:
     """Before the verify forward: inclusive ancestor mask [bs,N,N] (bool) -> graph-static int8
     strict/inclusive masks read by every GDN layer's WY kernel."""
     bs, N = ancestor_mask.shape[0], ancestor_mask.shape[1]
@@ -761,6 +761,11 @@ def dflash_tree_wy_prepare(ancestor_mask: torch.Tensor) -> None:
         _WY["am"] = torch.zeros((cap, N, N), dtype=torch.int8, device=ancestor_mask.device)
         _WY["aim"] = torch.zeros((cap, N, N), dtype=torch.int8, device=ancestor_mask.device)
     eye = torch.eye(N, dtype=torch.bool, device=ancestor_mask.device)
+    # Neumann series (I + Gm)^-1 = sum_{j<=DEPTH} (-Gm)^j in the WY kernel is exact only if DEPTH >= the
+    # deepest node (root = 0). Callers pass the draft block size (= lattice positions + 1); the old
+    # fixed 8 was only exact for block-8 drafts and silently corrupted deeper trees (block 16: P = 15).
+    if depth is not None:
+        _WY["depth"] = int(depth)
     _WY["aim"][:bs].copy_(ancestor_mask.to(torch.int8))
     _WY["am"][:bs].copy_((ancestor_mask & ~eye).to(torch.int8))
     _WY["bs"] = bs
