@@ -551,6 +551,9 @@ class GDNKernelDispatcher:
         bs = rows // T  # padded batch during CUDA-graph capture/replay; masks of pad rows are zero
         g, beta = fused_gdn_gating(A_log, a, b, dt_bias)
         q2, k2, v2 = q.view(rows, *q.shape[-2:]), k.view(rows, *k.shape[-2:]), v.view(rows, *v.shape[-2:])
+        if not _WY.get("depth_logged"):
+            _WY["depth_logged"] = True
+            logger.info("DFLASH WY tree verify: Neumann depth=%d nodes(T)=%d bs=%d", int(_WY.get("depth", 8)), T, bs)
         o, U, CG = gdn_tree_wy_verify(
             q2, k2, v2, g.view(rows, -1), beta.view(rows, -1), q.shape[-1] ** -0.5,
             ssm_states, cache_indices[:bs], _WY["am"][:bs], _WY["aim"][:bs], _WY.get("depth", 8),
