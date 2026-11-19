@@ -228,6 +228,9 @@ def resolve_dflash_verify_mask_policy(attn_backend: Any) -> tuple[str, bool]:
             break
         backend = full_backend
     backend_name = type(backend).__name__
+    if get_spec().speculative_dflash_tree_nodes is not None:
+        # Tree verify always needs the explicit tree mask.
+        return backend_name, True
     return backend_name, (backend_name not in _DFLASH_VERIFY_SKIP_CUSTOM_MASK_BACKENDS)
 
 

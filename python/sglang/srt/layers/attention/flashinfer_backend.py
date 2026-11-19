@@ -932,8 +932,15 @@ class FlashInferAttnBackend(AttentionBackend):
             and envs.SGLANG_FLASHINFER_VERIFY_HOST_PLAN.get()
             and forward_mode.is_target_verify()
             and spec_info is not None
-            and spec_info.spec_input_type == SpecInputType.EAGLE_VERIFY
-            and spec_info.topk == 1
+            and (
+                (
+                    spec_info.spec_input_type == SpecInputType.EAGLE_VERIFY
+                    and spec_info.topk == 1
+                )
+                # DFLASH tree verify: every request carries the same fixed
+                # number of nodes, so the uniform-width host plan applies.
+                or spec_info.spec_input_type == SpecInputType.DFLASH_VERIFY
+            )
             and seq_lens_cpu is not None
             and self.prefill_backend == "fa2"
             and self.dispatch_reason is None
@@ -2483,8 +2490,12 @@ class FlashInferIndicesUpdaterPrefill:
             elif use_custom_mask is not None:
                 # Several requests with a mask: only the opt-in EAGLE branch
                 # installs this plan for them, and every request verifies the
-                # same number of tokens.
-                assert spec_info.spec_input_type == SpecInputType.EAGLE_VERIFY
+                # same number of tokens (also true for DFLASH tree verify,
+                # whose node count is fixed per server).
+                assert spec_info.spec_input_type in (
+                    SpecInputType.EAGLE_VERIFY,
+                    SpecInputType.DFLASH_VERIFY,
+                )
                 paged_plan_kwargs["uniform_verify_width"] = num_tokens_per_req
 
         if window_left >= 0:
