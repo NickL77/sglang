@@ -21,13 +21,13 @@ _MUSE_SPARK_TGV_M_RANGES = {
 
 # Qwen3.8-27B (hidden 5120, inter 17408, GDN 16x128 k / 48x128 v) verify shapes that the generic rules below hand
 # back to cuBLAS above m=16. Measured on B200 inside a CUDA graph (Dec 2026): TGV beats cuBLAS by 3-4 us/call on
-# mlp.gate_up / mlp.down and ties on gdn.in_proj_qkvz for 17 <= m <= 48, so a 20-32-row speculative verify
+# mlp.gate_up / mlp.down and ties on gdn.in_proj_qkvz for 17 <= m <= 64 (mlp.down to 96), so a 20-32-row speculative verify
 # (tree-20/24/28/32) no longer pays a per-layer kernel switch. Env SGLANG_SKINNY_VERIFY_TGV=0 restores the old routing.
 _SKINNY_VERIFY_TGV_M_RANGES = {
-    (34816, 5120): (1, 48),  # mlp.gate_up
-    (5120, 17408): (1, 48),  # mlp.down
-    (16384, 5120): (1, 48),  # gdn.in_proj_qkvz
-    (248320, 5120): (1, 48),  # lm_head
+    (34816, 5120): (1, 64),  # mlp.gate_up: TGV -4 us/call to m=64, ties 80-96, loses from 112
+    (5120, 17408): (1, 96),  # mlp.down: TGV -4..-5 us/call to m=96, loses from 112
+    (16384, 5120): (1, 64),  # gdn.in_proj_qkvz: tie to m=64, loses from 80
+    (248320, 5120): (1, 64),  # lm_head: -16..-25 us to m=64, loses from 80
 }
 
 
