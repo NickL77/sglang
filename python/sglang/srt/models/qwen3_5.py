@@ -2427,6 +2427,12 @@ class Qwen3_5ForConditionalGeneration(Qwen3VLForConditionalGeneration):
             torch.cuda.empty_cache()
             torch.cuda.synchronize()
 
+    def precompile_kernels_after_loading(self) -> None:
+        from sglang.srt.layers.quantization.unquant import precompile_splitk_tactics
+
+        if precompile_splitk_tactics():
+            logger.info("Precompiled BF16 split-K GEMM tactics for Qwen3.5/3.8")
+
     def load_weights(self, weights: Iterable[Tuple[str, torch.Tensor]]):
         weights = QWEN3_5_KV_SCALE_MAPPER.apply(weights)
         stacked_params_mapping = [
@@ -2637,6 +2643,12 @@ class Qwen3_5MoeForConditionalGeneration(Qwen3VLForConditionalGeneration):
         else:
             torch.cuda.empty_cache()
             torch.cuda.synchronize()
+
+    def precompile_kernels_after_loading(self) -> None:
+        from sglang.srt.layers.quantization.unquant import precompile_splitk_tactics
+
+        if precompile_splitk_tactics():
+            logger.info("Precompiled BF16 split-K GEMM tactics for Qwen3.5/3.8")
 
     def load_weights(self, weights: Iterable[Tuple[str, torch.Tensor]]):
         weights = QWEN3_5_KV_SCALE_MAPPER.apply(weights)

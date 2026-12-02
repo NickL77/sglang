@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Callable, List, Optional
 
 logger = logging.getLogger(__name__)
 
+import os
 import torch
 import torch.nn.functional as F
 from torch.nn.parameter import Parameter
@@ -268,6 +269,31 @@ _BF16_WARP_SPLITK_TUNED_TACTICS = {
     (24, 1024, 4096): (16, 16, 256, 10, 2),
     (32, 1024, 4096): (16, 16, 256, 10, 2),
 }
+
+# Qwen3.8-27B verify GEMMs at m <= 16 (B200, in-graph with a PDL predecessor,
+# round-4 bench): FlashInfer warp-split-K beats TGV by 3-7 us per call on the
+# three wide-N / K=5120 shapes (qkv_proj, gdn.in_proj_qkvz, mlp.gate_up) with
+# identical max|err| vs an fp32 reference; TGV stays faster on o_proj/out_proj,
+# mlp.down and lm_head at m >= 4, so those are left on TGV.
+# SGLANG_SKINNY_VERIFY_FI=0 removes the entries (stock routing).
+_T_W8 = (32, 8, 128, 8, 2)
+_T_W16 = (32, 16, 256, 4, 2)
+_SKINNY_VERIFY_FI_TACTICS = {
+    # attn.qkv_proj (n=8192, k=5120)
+    (4, 8192, 5120): _T_W16,
+    (8, 8192, 5120): _T_W8,
+    (16, 8192, 5120): _T_W16,
+    # gdn.in_proj_qkvz (n=16384, k=5120)
+    (4, 16384, 5120): _T_W8,
+    (8, 16384, 5120): _T_W8,
+    (16, 16384, 5120): _T_W16,
+    # mlp.gate_up_proj (n=34816, k=5120)
+    (4, 34816, 5120): _T_W8,
+    (8, 34816, 5120): _T_W8,
+    (16, 34816, 5120): _T_W16,
+}
+if os.environ.get("SGLANG_SKINNY_VERIFY_FI", "1") != "0":
+    _BF16_WARP_SPLITK_TUNED_TACTICS.update(_SKINNY_VERIFY_FI_TACTICS)
 
 
 def use_bf16_splitk_gemm(m: int, n: int, k: int) -> bool:
