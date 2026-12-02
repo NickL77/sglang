@@ -31,9 +31,13 @@ _SKINNY_VERIFY_TGV_M_RANGES = {
 }
 
 
+import os as _os
+
+_SKINNY_VERIFY_TGV = _os.environ.get("SGLANG_SKINNY_VERIFY_TGV", "1") != "0"  # read once: this runs on every linear dispatch
+
+
 def _skinny_verify_tgv_enabled() -> bool:
-    import os
-    return os.environ.get("SGLANG_SKINNY_VERIFY_TGV", "1") != "0"
+    return _SKINNY_VERIFY_TGV
 
 
 def use_cutedsl_bf16_gemm(m: int, n: int, k: int) -> bool:
