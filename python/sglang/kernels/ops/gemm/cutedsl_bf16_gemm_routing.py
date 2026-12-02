@@ -27,6 +27,8 @@ _SKINNY_VERIFY_TGV_M_RANGES = {
     (34816, 5120): (1, 64),  # mlp.gate_up: TGV -4 us/call to m=64, ties 80-96, loses from 112
     (5120, 17408): (1, 96),  # mlp.down: TGV -4..-5 us/call to m=96, loses from 112
     (16384, 5120): (1, 64),  # gdn.in_proj_qkvz: tie to m=64, loses from 80
+    (16480, 5120): (1, 64),  # gdn in_proj fused qkvz+ba (the served shape; qwen3_5 fuses them at load)
+    (14336, 5120): (1, 64),  # attn.qkv_proj with the q output gate (24*2*256 + 2*4*256)
     (248320, 5120): (1, 64),  # lm_head: -16..-25 us to m=64, loses from 80
 }
 

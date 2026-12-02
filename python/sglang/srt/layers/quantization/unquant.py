@@ -275,24 +275,26 @@ _BF16_WARP_SPLITK_TUNED_TACTICS = {
 # three wide-N / K=5120 shapes (qkv_proj, gdn.in_proj_qkvz, mlp.gate_up) with
 # identical max|err| vs an fp32 reference; TGV stays faster on o_proj/out_proj,
 # mlp.down and lm_head at m >= 4, so those are left on TGV.
-# SGLANG_SKINNY_VERIFY_FI=0 removes the entries (stock routing).
+# In the served decode graph, however, TGV's PDL overlap already brings it to
+# the same per-call time (kernel census: gate_up 55.9 us on both), so this is
+# opt-in: SGLANG_SKINNY_VERIFY_FI=1 adds the entries; default is stock routing.
 _T_W8 = (32, 8, 128, 8, 2)
 _T_W16 = (32, 16, 256, 4, 2)
 _SKINNY_VERIFY_FI_TACTICS = {
-    # attn.qkv_proj (n=8192, k=5120)
-    (4, 8192, 5120): _T_W16,
-    (8, 8192, 5120): _T_W8,
-    (16, 8192, 5120): _T_W16,
-    # gdn.in_proj_qkvz (n=16384, k=5120)
-    (4, 16384, 5120): _T_W8,
-    (8, 16384, 5120): _T_W8,
-    (16, 16384, 5120): _T_W16,
+    # attn.qkv_proj with q output gate (n=14336, k=5120)
+    (4, 14336, 5120): _T_W8,
+    (8, 14336, 5120): _T_W8,
+    (16, 14336, 5120): _T_W16,
+    # gdn in_proj, fused qkvz+ba (n=16480, k=5120)
+    (4, 16480, 5120): _T_W8,
+    (8, 16480, 5120): _T_W8,
+    (16, 16480, 5120): _T_W16,
     # mlp.gate_up_proj (n=34816, k=5120)
     (4, 34816, 5120): _T_W8,
     (8, 34816, 5120): _T_W8,
     (16, 34816, 5120): _T_W16,
 }
-if os.environ.get("SGLANG_SKINNY_VERIFY_FI", "1") != "0":
+if os.environ.get("SGLANG_SKINNY_VERIFY_FI", "0") == "1":
     _BF16_WARP_SPLITK_TUNED_TACTICS.update(_SKINNY_VERIFY_FI_TACTICS)
 
 
