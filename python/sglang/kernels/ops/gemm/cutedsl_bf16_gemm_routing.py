@@ -19,6 +19,23 @@ _MUSE_SPARK_TGV_M_RANGES = {
 }
 
 
+# Qwen3.8-27B (hidden 5120, inter 17408, GDN 16x128 k / 48x128 v) verify shapes that the generic rules below hand
+# back to cuBLAS above m=16. Measured on B200 inside a CUDA graph (Dec 2026): TGV beats cuBLAS by 3-4 us/call on
+# mlp.gate_up / mlp.down and ties on gdn.in_proj_qkvz for 17 <= m <= 48, so a 20-32-row speculative verify
+# (tree-20/24/28/32) no longer pays a per-layer kernel switch. Env SGLANG_SKINNY_VERIFY_TGV=0 restores the old routing.
+_SKINNY_VERIFY_TGV_M_RANGES = {
+    (34816, 5120): (1, 48),  # mlp.gate_up
+    (5120, 17408): (1, 48),  # mlp.down
+    (16384, 5120): (1, 48),  # gdn.in_proj_qkvz
+    (248320, 5120): (1, 48),  # lm_head
+}
+
+
+def _skinny_verify_tgv_enabled() -> bool:
+    import os
+    return os.environ.get("SGLANG_SKINNY_VERIFY_TGV", "1") != "0"
+
+
 def use_cutedsl_bf16_gemm(m: int, n: int, k: int) -> bool:
     """TGV-vs-cuBLAS (``F.linear``) decision, measured on B300 under CUDA graph
     capture (cold L2). Decode batches (``m <= 16``, ``n >= 1024``) run TGV; for
@@ -31,6 +48,9 @@ def use_cutedsl_bf16_gemm(m: int, n: int, k: int) -> bool:
     if k % 8 != 0:  # TMA requires 16B-aligned rows
         return False
     m_range = _MUSE_SPARK_TGV_M_RANGES.get((n, k))
+    if m_range is not None:
+        return m_range[0] <= m <= m_range[1]
+    m_range = _SKINNY_VERIFY_TGV_M_RANGES.get((n, k)) if _skinny_verify_tgv_enabled() else None
     if m_range is not None:
         return m_range[0] <= m <= m_range[1]
     if m <= 16 and n >= 1024:
