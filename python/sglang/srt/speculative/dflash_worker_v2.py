@@ -573,6 +573,12 @@ class DFlashWorkerV2(BaseSpecWorker):
             self.tree_force_spine = (
                 os.environ.get("SGLANG_DFLASH_TREE_FORCE_SPINE", "0") == "1"
             )
+        # Overlap scheduling: the verify graph's in-graph read-done marker fires before the
+        # step's later reads of scheduler-shared buffers (GDN/WY state commit, accepted-path KV
+        # move, draft KV append). Publish the end of the step instead (default on).
+        self._step_read_fence = (
+            os.environ.get("SGLANG_DFLASH_TREE_STEP_READ_FENCE", "1") == "1"
+        )
         self._tree_host_lens_bound = (
             os.environ.get("SGLANG_DFLASH_TREE_HOST_LENS_BOUND") == "1"
         )
@@ -2838,6 +2844,7 @@ class DFlashWorkerV2(BaseSpecWorker):
         logits_output.hidden_states = None
         self._tree_prof_mark(marks, "draft_append")
         self._tree_prof_flush(marks, bs)
+        self._publish_step_read_done()
         next_draft_input = self._make_next_draft_input_decode(
             bonus_tokens=bonus,
             new_seq_lens=new_seq_lens,
@@ -2853,6 +2860,15 @@ class DFlashWorkerV2(BaseSpecWorker):
             routed_experts_output=target_out.routed_experts_output,
             indexer_topk_output=target_out.indexer_topk_output,
         )
+
+    def _publish_step_read_done(self):
+        """Hand the scheduler's WAR barrier an event recorded after this step's last read of
+        scheduler-shared buffers, so its next shared write waits for all of them."""
+        if not self._step_read_fence or not torch.cuda.is_available():
+            return
+        read_done = torch.cuda.Event()
+        read_done.record()
+        self.target_worker.model_runner.shared_read_done_event = read_done
 
     def forward_batch_generation(
         self,
@@ -3627,6 +3643,7 @@ class DFlashWorkerV2(BaseSpecWorker):
         # Avoid copying large hidden-state buffers to CPU in overlap scheduling.
         logits_output.hidden_states = None
 
+        self._publish_step_read_done()
         next_draft_input = self._make_next_draft_input_decode(
             bonus_tokens=bonus,
             new_seq_lens=new_seq_lens,
